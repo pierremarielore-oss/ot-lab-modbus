@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyGuard OT — Poste de conduite</title>
+<style>
+  :root{
+    --bg:#0E1116; --panel:#171C24; --panel-2:#1E2530; --line:#262E39;
+    --txt:#E6EDF3; --muted:#7D8A99;
+    --ok:#22D3EE; --water:#0E7C8B; --water-top:#22D3EE;
+    --warn:#F59E0B; --crit:#EF4444; --steel:#3B4757;
+    --mono:ui-monospace,"Cascadia Code","Consolas","Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);
+       min-height:100vh;padding:18px;letter-spacing:.2px}
+  .crit-flash{animation:critflash 1s steps(2,end) infinite}
+  @keyframes critflash{50%{box-shadow:inset 0 0 0 4px var(--crit)}}
+  @media (prefers-reduced-motion:reduce){.crit-flash{animation:none;box-shadow:inset 0 0 0 4px var(--crit)}}
+
+  header{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);
+         padding-bottom:12px;margin-bottom:16px}
+  .brand{font-weight:700;font-size:15px;letter-spacing:2px}
+  .brand span{color:var(--ok)}
+  .sub{color:var(--muted);font-size:12px;letter-spacing:1px;text-transform:uppercase}
+  .spacer{flex:1}
+  .pill{font-family:var(--mono);font-size:12px;padding:4px 10px;border:1px solid var(--line);
+        border-radius:2px;color:var(--muted)}
+  .pill b{color:var(--ok)}
+  .clock{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+  .banner{font-family:var(--mono);font-weight:700;letter-spacing:2px;font-size:14px;
+          padding:11px 16px;margin-bottom:16px;border:1px solid var(--line);
+          border-left:4px solid var(--steel);display:flex;gap:12px;align-items:center;
+          background:var(--panel)}
+  .banner.ok{border-left-color:var(--ok);color:var(--ok)}
+  .banner.warn{border-left-color:var(--warn);color:var(--warn)}
+  .banner.crit{border-left-color:var(--crit);color:var(--crit);background:#2A1213}
+  .banner .dot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+
+  .grid{display:grid;grid-template-columns:1.35fr .9fr;gap:16px}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:16px}
+  .card h2{margin:0 0 14px;font-size:11px;letter-spacing:2px;text-transform:uppercase;
+           color:var(--muted);font-weight:600}
+  .card h2.mt{margin-top:22px}
+
+  .synoptic{position:relative}
+  svg{width:100%;height:auto;display:block}
+  .lbl{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+  .flow{stroke-dasharray:10 8;animation:dash 1s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-18}}
+  @media (prefers-reduced-motion:reduce){.flow{animation:none}}
+
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .metric{background:var(--panel-2);border:1px solid var(--line);border-radius:3px;padding:14px}
+  .metric .k{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .metric .v{font-family:var(--mono);font-size:38px;font-weight:700;line-height:1.1;margin-top:6px}
+  .metric .u{font-size:14px;color:var(--muted);font-weight:400}
+  .v.ok{color:var(--ok)} .v.warn{color:var(--warn)} .v.crit{color:var(--crit)}
+
+  /* --- commande opérateur (potentiomètres) --- */
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline;
+            font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:2px}
+  .ctl .row b{color:var(--txt);font-size:14px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:3px;outline:none;
+    margin:8px 0 16px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:18px;height:18px;border-radius:50%;background:var(--ok);cursor:pointer;
+    border:2px solid #0B0F14;box-shadow:0 0 0 1px var(--ok)}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;
+    background:var(--ok);cursor:pointer;border:2px solid #0B0F14}
+  input[type=range].hot::-webkit-slider-thumb{background:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+  input[type=range].hot::-moz-range-thumb{background:var(--warn)}
+  .btnrow{display:flex;gap:8px;margin-top:2px}
+  .btn{font-family:var(--mono);font-size:12px;padding:8px 12px;background:var(--panel-2);
+       color:var(--txt);border:1px solid var(--line);border-radius:3px;cursor:pointer}
+  .btn:hover{border-color:var(--ok);color:var(--ok)}
+  .note{color:var(--muted);font-size:11px;line-height:1.5;border-top:1px solid var(--line);
+        padding-top:12px;margin-top:18px}
+  .note code{font-family:var(--mono);color:var(--txt)}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">SKY<span>GUARD</span> OT</div>
+    <div class="sub">Poste de conduite · Circuit de refroidissement</div>
+    <div class="spacer"></div>
+    <div class="pill">LIAISON PLC <b id="link">— —</b></div>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <div class="banner ok" id="banner">
+    <span class="dot"></span><span id="banner-txt">INITIALISATION…</span>
+  </div>
+
+  <div class="grid">
+    <!-- SYNOPTIQUE -->
+    <div class="card synoptic" id="synoptic">
+      <h2>Synoptique procédé</h2>
+      <svg viewBox="0 0 580 340" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="var(--water-top)" stop-opacity="0.95"/>
+            <stop offset="1" stop-color="var(--water)" stop-opacity="0.95"/>
+          </linearGradient>
+          <clipPath id="tankClip"><rect x="212" y="70" width="136" height="180" rx="6"/></clipPath>
+        </defs>
+
+        <!-- Pompe (entrée) -->
+        <rect x="30" y="150" width="90" height="60" rx="6" fill="var(--panel-2)" stroke="var(--steel)"/>
+        <circle cx="75" cy="180" r="20" fill="none" stroke="var(--ok)" stroke-width="2"/>
+        <path d="M75 165 L75 195 M60 180 L90 180" stroke="var(--ok)" stroke-width="2"/>
+        <text x="75" y="228" text-anchor="middle" class="lbl">POMPE P-01</text>
+
+        <!-- Conduite pompe -> cuve -->
+        <line id="flowIn" class="flow" x1="120" y1="180" x2="212" y2="180" stroke="var(--ok)" stroke-width="4"/>
+
+        <!-- Cuve -->
+        <rect x="212" y="70" width="136" height="180" rx="6" fill="#0B0F14" stroke="var(--steel)" stroke-width="2"/>
+        <g clip-path="url(#tankClip)">
+          <rect id="water" x="212" y="250" width="136" height="0" fill="url(#wg)"/>
+          <path id="wave" d="" fill="var(--water-top)" opacity="0.35"/>
+        </g>
+        <line x1="348" y1="88"  x2="358" y2="88"  stroke="var(--muted)"/>
+        <text x="364" y="92" class="lbl">90%</text>
+        <line x1="348" y1="232" x2="358" y2="232" stroke="var(--muted)"/>
+        <text x="364" y="236" class="lbl">15%</text>
+        <text x="280" y="60" text-anchor="middle" class="lbl">CUVE TAMPON T-01</text>
+
+        <!-- Conduite cuve -> vanne -->
+        <line id="flowOut" class="flow" x1="348" y1="180" x2="440" y2="180" stroke="var(--steel)" stroke-width="4"/>
+
+        <!-- Vanne -->
+        <polygon points="440,165 470,180 440,195" fill="var(--panel-2)" stroke="var(--steel)"/>
+        <polygon points="500,165 470,180 500,195" fill="var(--panel-2)" stroke="var(--steel)"/>
+        <text x="470" y="228" text-anchor="middle" class="lbl">VANNE V-01</text>
+
+        <!-- Conduite vanne -> échangeur (coude) -->
+        <polyline id="flowExch" class="flow" points="500,180 552,180 552,96 530,96"
+                  fill="none" stroke="var(--steel)" stroke-width="4"/>
+
+        <!-- Échangeur -->
+        <rect id="exch" x="440" y="70" width="90" height="52" rx="6" fill="var(--panel-2)" stroke="var(--steel)"/>
+        <path d="M452 96 h66 M452 84 h66 M452 108 h66" stroke="var(--steel)" stroke-width="2"/>
+        <text x="485" y="140" text-anchor="middle" class="lbl">ÉCHANGEUR</text>
+      </svg>
+    </div>
+
+    <!-- MESURES + COMMANDE -->
+    <div class="card">
+      <h2>Mesures procédé</h2>
+      <div class="readout">
+        <div class="metric">
+          <div class="k">Niveau cuve</div>
+          <div class="v ok" id="m-level">-- <span class="u">%</span></div>
+        </div>
+        <div class="metric">
+          <div class="k">Température</div>
+          <div class="v ok" id="m-temp">-- <span class="u">°C</span></div>
+        </div>
+      </div>
+
+      <h2 class="mt">Commande — poste opérateur</h2>
+      <div class="ctl">
+        <div class="row"><span>Pompe P-01</span><b id="pump-val">-- %</b></div>
+        <input type="range" id="pump-slider" min="0" max="100" value="50">
+        <div class="row"><span>Vanne V-01</span><b id="valve-val">-- %</b></div>
+        <input type="range" id="valve-slider" min="0" max="100" value="50">
+        <div class="btnrow">
+          <button class="btn" id="btn-nominal">Rétablir nominal 50/50</button>
+        </div>
+      </div>
+
+      <div class="note">
+        Ces curseurs écrivent les consignes <code>HR0</code>/<code>HR1</code> sur
+        <code id="plc-addr">PLC:502</code> — c'est le rôle légitime d'un poste opérateur.
+        Un attaquant sur le réseau écrit <b>les mêmes registres</b> sans passer par cette
+        IHM et <b>sans authentification</b> : relancez une écriture depuis Kali et regardez
+        les curseurs sauter tout seuls.
+      </div>
+    </div>
+  </div>
+
+<script>
+const TANK_TOP=70, TANK_H=180, TANK_X=212, TANK_W=136, WAVE_AMP=4;
+let t0=performance.now();
+
+function fmtClock(){
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  document.getElementById('clock').textContent=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+setInterval(fmtClock,1000); fmtClock();
+
+function wavePath(topY){
+  const ph=(performance.now()-t0)/450;
+  let d=`M${TANK_X} ${topY}`;
+  for(let x=0;x<=TANK_W;x+=8){
+    const y=topY+Math.sin((x/TANK_W)*Math.PI*3+ph)*WAVE_AMP;
+    d+=` L${TANK_X+x} ${y.toFixed(1)}`;
+  }
+  d+=` L${TANK_X+TANK_W} ${topY+14} L${TANK_X} ${topY+14} Z`;
+  return d;
+}
+let cur={level:0};
+function animate(){
+  const topY=TANK_TOP+TANK_H*(1-cur.level/100);
+  document.getElementById('wave').setAttribute('d',wavePath(topY));
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ---- Commande opérateur : écrit les registres via /api/set ----
+const pumpS=document.getElementById('pump-slider');
+const valveS=document.getElementById('valve-slider');
+const pumpV=document.getElementById('pump-val');
+const valveV=document.getElementById('valve-val');
+const holding={pump:false,valve:false};
+
+async function setpoint(reg,value){
+  try{
+    await fetch('/api/set',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({reg,value})});
+  }catch(e){}
+}
+function bind(slider,label,reg,key){
+  const show=()=>{label.textContent=slider.value+' %';
+                  slider.classList.toggle('hot',+slider.value>90);};
+  const grab=()=>holding[key]=true, release=()=>holding[key]=false;
+  slider.addEventListener('pointerdown',grab);
+  slider.addEventListener('touchstart',grab,{passive:true});
+  window.addEventListener('pointerup',release);
+  window.addEventListener('touchend',release);
+  let last=0;
+  slider.addEventListener('input',()=>{show();
+    const now=Date.now(); if(now-last>150){last=now; setpoint(reg,+slider.value);}});
+  slider.addEventListener('change',()=>{show(); setpoint(reg,+slider.value);});
+}
+bind(pumpS,pumpV,0,'pump');
+bind(valveS,valveV,1,'valve');
+document.getElementById('btn-nominal').addEventListener('click',()=>{
+  pumpS.value=50; valveS.value=50; pumpV.textContent='50 %'; valveV.textContent='50 %';
+  pumpS.classList.remove('hot'); valveS.classList.remove('hot');
+  setpoint(0,50); setpoint(1,50);
+});
+
+function sev(state){ if(state===2||state===4)return 'crit'; if(state===1||state===3)return 'warn'; return 'ok'; }
+
+async function poll(){
+  let d;
+  try{ d=await (await fetch('/api/state',{cache:'no-store'})).json(); }
+  catch(e){ d={online:false}; }
+
+  const link=document.getElementById('link');
+  const banner=document.getElementById('banner');
+  const synoptic=document.getElementById('synoptic');
+
+  if(!d.online){
+    link.textContent='HORS LIGNE'; link.style.color='var(--crit)';
+    banner.className='banner crit';
+    document.getElementById('banner-txt').textContent='PLC INJOIGNABLE';
+    synoptic.classList.remove('crit-flash');
+    return;
+  }
+  link.textContent='ÉTABLIE'; link.style.color='var(--ok)';
+
+  cur.level=d.level;
+  const ml=document.getElementById('m-level'); ml.innerHTML=`${d.level} <span class="u">%</span>`;
+  ml.className='v '+(d.state===2?'crit':d.state===1||d.state===3?'warn':'ok');
+  const mt=document.getElementById('m-temp'); mt.innerHTML=`${d.temp} <span class="u">°C</span>`;
+  mt.className='v '+(d.temp>=90?'crit':d.temp>=70?'warn':'ok');
+
+  // Resynchronise les curseurs sur l'état RÉEL du PLC, sauf pendant manipulation.
+  // -> si l'attaquant écrit, les curseurs sautent tout seuls.
+  if(!holding.pump){ pumpS.value=d.pump; pumpV.textContent=d.pump+' %'; pumpS.classList.toggle('hot',d.pump>90); }
+  if(!holding.valve){ valveS.value=d.valve; valveV.textContent=d.valve+' %'; valveS.classList.toggle('hot',d.valve>90); }
+
+  const water=document.getElementById('water');
+  const h=TANK_H*(d.level/100);
+  water.setAttribute('y',(TANK_TOP+TANK_H-h).toFixed(1));
+  water.setAttribute('height',h.toFixed(1));
+
+  document.getElementById('flowIn').style.stroke=d.pump>0?'var(--ok)':'var(--steel)';
+  document.getElementById('flowOut').style.stroke=d.valve>0?'var(--ok)':'var(--steel)';
+  document.getElementById('flowExch').style.stroke=d.valve>0?'var(--ok)':'var(--steel)';
+  document.getElementById('exch').setAttribute('stroke',d.temp>=90?'var(--crit)':'var(--steel)');
+
+  banner.className='banner '+d.severity;
+  document.getElementById('banner-txt').textContent=`ÉTAT — ${d.state_label}`;
+  synoptic.classList.toggle('crit-flash',d.severity==='crit');
+}
+setInterval(poll,800); poll();
+</script>
+</body>
+</html>

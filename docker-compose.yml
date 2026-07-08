@@ -1,0 +1,19 @@
+services:
+  plc:
+    build: ./plc
+    container_name: ot-plc
+    ports:
+      - "502:502"        # Modbus/TCP exposé à l'hôte -> attaquable depuis Kali
+    restart: unless-stopped
+
+  hmi:
+    build: ./hmi
+    container_name: ot-hmi
+    environment:
+      PLC_HOST: plc
+      PLC_PORT: "502"
+    ports:
+      - "8090:8090"      # IHM web : http://<hote>:8090
+    depends_on:
+      - plc
+    restart: unless-stopped
